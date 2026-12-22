@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WeatherTH — แอพพยากรณ์อากาศ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      font-family: 'Noto Sans Thai', 'Inter', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      transition: background 0.8s ease;
+      overflow-x: hidden;
+    }
+
+    body.theme-clear-day {
+      background: linear-gradient(145deg, #0ea5e9 0%, #2563eb 52%, #1e3a8a 100%);
+    }
+    body.theme-clear-night {
+      background: linear-gradient(145deg, #0f172a 0%, #1e1b4b 55%, #312e81 100%);
+    }
+    body.theme-cloudy {
+      background: linear-gradient(145deg, #334155 0%, #475569 50%, #1e293b 100%);
+    }
+    body.theme-rain {
+      background: linear-gradient(145deg, #0f172a 0%, #1e3a5f 50%, #334155 100%);
+    }
+    body.theme-storm {
+      background: linear-gradient(145deg, #090d16 0%, #1e1b4b 45%, #3b0764 100%);
+    }
+
+    .glass {
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .glass-strong {
+      background: rgba(15, 23, 42, 0.42);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .float-slow {
+      animation: floatSlow 4.5s ease-in-out infinite;
+    }
+
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-in {
+      animation: fadeSlideUp 0.35s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="theme-clear-night text-white antialiased selection:bg-sky-300 selection:text-slate-900">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8">
+    <!-- Top Header Bar -->
+    <header class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-5">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl glass flex items-center justify-center shadow-lg">
+            <i data-lucide="cloud-sun" class="w-5 h-5 text-amber-300"></i>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight leading-tight">WeatherTH</h1>
+            <p id="appSubtitle" class="text-xs text-white/75">พยากรณ์อากาศเรียลไทม์ • Open-Meteo</p>
+          </div>
+        </div>
+        <!-- Mobile quick toggles -->
+        <div class="flex lg:hidden items-center gap-1.5">
+          <button id="langToggleMobile" type="button" class="px-2.5 py-1.5 rounded-xl glass text-xs font-semibold hover:bg-white/20 transition cursor-pointer">TH</button>
+          <button id="unitToggleMobile" type="button" class="px-2.5 py-1.5 rounded-xl glass text-xs font-semibold hover:bg-white/20 transition cursor-pointer">°C</button>
+          <button id="refreshBtnMobile" type="button" class="p-2 rounded-xl glass hover:bg-white/20 transition cursor-pointer" aria-label="Refresh">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Search + Actions -->
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 lg:max-w-xl">
+        <div class="relative flex-1 min-w-[200px]">
+          <form id="searchForm" class="flex items-center glass rounded-2xl px-3.5 py-2 focus-within:ring-2 focus-within:ring-white/40 transition">
+            <i data-lucide="search" class="w-4 h-4 text-white/70 shrink-0 mr-2"></i>
+            <input
+              id="searchInput"
+              type="text"
+              autocomplete="off"
+              placeholder="ค้นหาจังหวัดหรือเมือง (เช่น กรุงเทพ, Tokyo)"
+              class="w-full bg-transparent text-sm text-white placeholder-white/60 focus:outline-none"
+            />
+            <button id="clearSearchBtn" type="button" class="hidden p-1 text-white/60 hover:text-white transition cursor-pointer" aria-label="Clear search">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </form>
+          <!-- Search Suggestions Dropdown -->
+          <div id="searchResults" class="hidden absolute left-0 right-0 top-full mt-2 rounded-2xl glass-strong shadow-2xl overflow-hidden z-40 border border-white/20"></div>
+        </div>
+
+        <button id="geoBtn" type="button" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl glass text-xs sm:text-sm font-medium hover:bg-white/20 active:scale-95 transition whitespace-nowrap cursor-pointer">
+          <i data-lucide="locate-fixed" class="w-4 h-4 text-sky-300"></i>
+          <span id="geoBtnLabel">ตำแหน่งของฉัน</span>
+        </button>
+
+        <!-- Desktop toggles -->
+        <div class="hidden lg:flex items-center gap-1.5">
+          <button id="langToggle" type="button" class="px-3 py-2.5 rounded-2xl glass text-xs font-semibold hover:bg-white/20 active:scale-95 transition cursor-pointer">TH</button>
+          <button id="unitToggle" type="button" class="px-3 py-2.5 rounded-2xl glass text-xs font-semibold hover:bg-white/20 active:scale-95 transition cursor-pointer">°C</button>
+          <button id="refreshBtn" type="button" class="p-2.5 rounded-2xl glass hover:bg-white/20 active:scale-95 transition cursor-pointer" aria-label="Refresh">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Preset Cities & Favorites Row -->
+    <section class="mb-5 space-y-2.5">
+      <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <span id="popularLabel" class="text-xs text-white/70 shrink-0 mr-1">เมืองยอดนิยม:</span>
+        <div id="presetChips" class="flex items-center gap-2"></div>
+      </div>
+      <div id="favoritesRow" class="hidden items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <span id="favLabel" class="text-xs text-amber-200/90 shrink-0 mr-1 flex items-center gap-1">
+          <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-300 text-amber-300"></i>
+          <span>รายการโปรด:</span>
+        </span>
+        <div id="favoriteChips" class="flex items-center gap-2"></div>
+      </div>
+    </section>
+
+    <!-- Status / Fallback Banner -->
+    <div id="statusBanner" class="hidden mb-5 px-4 py-3 rounded-2xl bg-amber-500/20 border border-amber-300/40 text-amber-100 text-xs sm:text-sm flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <i data-lucide="wifi-off" class="w-4 h-4 shrink-0 text-amber-300"></i>
+        <span id="statusBannerText">ไม่สามารถเชื่อมต่อข้อมูลสดได้ กำลังแสดงข้อมูลตัวอย่าง</span>
+      </div>
+      <button id="retryLiveBtn" type="button" class="px-3 py-1 rounded-xl bg-amber-400/25 hover:bg-amber-400/40 text-xs font-semibold transition whitespace-nowrap cursor-pointer">ลองใหม่</button>
+    </div>
+
+    <!-- Main Dashboard Grid -->
+    <main id="dashboard" class="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-in">
+      <!-- Left Column: Hero + Metrics + Hourly Chart -->
+      <div class="lg:col-span-8 flex flex-col gap-5">
+        <!-- Hero Weather Card -->
+        <section class="glass rounded-3xl p-6 sm:p-7 shadow-2xl relative overflow-hidden">
+          <div class="absolute -top-16 -right-16 w-52 h-52 rounded-full bg-white/10 blur-3xl pointer-events-none"></div>
+          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 relative">
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <i data-lucide="map-pin" class="w-4 h-4 text-sky-300"></i>
+                <h2 id="cityName" class="text-2xl sm:text-3xl font-bold tracking-tight">สุรินทร์</h2>
+                <button id="favToggleBtn" type="button" class="p-1.5 rounded-xl hover:bg-white/15 transition cursor-pointer" title="Save to favorites">
+                  <i id="favIcon" data-lucide="star" class="w-5 h-5 text-white/70"></i>
+                </button>
+                <span id="dataBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-400/20 text-emerald-200 border border-emerald-300/30">สด</span>
+              </div>
+              <p id="cityMeta" class="text-xs sm:text-sm text-white/75 mt-1">ประเทศไทย • อัปเดตล่าสุด --:--</p>
+
+              <div class="mt-5 flex items-end gap-4">
+                <div id="currentTemp" class="text-6xl sm:text-7xl font-bold tracking-tight leading-none">--°</div>
+                <div class="pb-1.5">
+                  <p id="currentDesc" class="text-base sm:text-lg font-semibold">กำลังโหลด...</p>
+                  <p id="feelsLike" class="text-xs sm:text-sm text-white/75">รู้สึกเหมือน --°</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex sm:flex-col items-center sm:items-end justify-between gap-3">
+              <div id="heroIcon" class="w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center float-slow"></div>
+              <div class="flex items-center gap-2 flex-wrap justify-end">
+                <span id="todayHiLo" class="px-3 py-1.5 rounded-xl bg-white/10 text-xs font-medium">สูงสุด --° / ต่ำสุด --°</span>
+                <span id="aqiBadge" class="hidden px-3 py-1.5 rounded-xl bg-emerald-400/20 border border-emerald-300/30 text-xs font-medium">PM2.5 --</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6 Key Metrics Grid -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+          <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-xs text-white/75">
+              <i data-lucide="droplets" class="w-4 h-4 text-sky-300"></i>
+              <span id="lblHumidity">ความชื้น</span>
+            </div>
+            <p id="valHumidity" class="text-2xl font-bold mt-2">--%</p>
+            <p id="subHumidity" class="text-[11px] text-white/65 mt-1">--</p>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-xs text-white/75">
+              <i data-lucide="wind" class="w-4 h-4 text-teal-300"></i>
+              <span id="lblWind">ความเร็วลม</span>
+            </div>
+            <p id="valWind" class="text-2xl font-bold mt-2">--</p>
+            <p id="subWind" class="text-[11px] text-white/65 mt-1">--</p>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-xs text-white/75">
+              <i data-lucide="cloud-rain" class="w-4 h-4 text-blue-300"></i>
+              <span id="lblRain">โอกาสฝน / ปริมาณ</span>
+            </div>
+            <p id="valRain" class="text-2xl font-bold mt-2">--%</p>
+            <p id="subRain" class="text-[11px] text-white/65 mt-1">-- mm</p>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-xs text-white/75">
+              <i data-lucide="sun" class="w-4 h-4 text-amber-300"></i>
+              <span id="lblUv">ดัชนี UV สูงสุด</span>
+            </div>
+            <p id="valUv" class="text-2xl font-bold mt-2">--</p>
+            <p id="subUv" class="text-[11px] text-white/65 mt-1">--</p>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-xs text-white/75">
+              <i data-lucide="gauge" class="w-4 h-4 text-indigo-300"></i>
+              <span id="lblPressure">ความกดอากาศ</span>
+            </div>
+            <p id="valPressure" class="text-2xl font-bold mt-2">--</p>
+            <p id="subPressure" class="text-[11px] text-white/65 mt-1">hPa</p>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex flex-col justify-between">
+            <div class="flex items-center gap-2 text-xs text-white/75">
+              <i data-lucide="sunrise" class="w-4 h-4 text-orange-300"></i>
+              <span id="lblSun">ขึ้น / ตก</span>
+            </div>
+            <p id="valSunrise" class="text-lg font-bold mt-2">--:--</p>
+            <p id="valSunset" class="text-[11px] text-white/70 mt-1">ตก --:--</p>
+          </div>
+        </section>
+
+        <!-- 24-Hour Interactive Chart -->
+        <section class="glass rounded-3xl p-5 sm:p-6 shadow-xl">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <div class="flex items-center gap-2">
+              <i data-lucide="clock" class="w-4 h-4 text-sky-300"></i>
+              <h3 id="hourlyTitle" class="text-base sm:text-lg font-semibold">พยากรณ์รายชั่วโมง (24 ชม.)</h3>
+            </div>
+            <div class="inline-flex p-1 rounded-xl bg-white/10 self-start sm:self-auto">
+              <button id="tabTemp" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 transition cursor-pointer">อุณหภูมิ</button>
+              <button id="tabRain" type="button" class="px-3 py-1 rounded-lg text-xs font-semibold text-white/80 hover:text-white transition cursor-pointer">โอกาสฝน</button>
+            </div>
+          </div>
+
+          <div class="relative h-64 w-full">
+            <canvas id="hourlyChart"></canvas>
+          </div>
+
+          <!-- Horizontal Hourly Strip -->
+          <div id="hourlyStrip" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar mt-4 pt-3 border-t border-white/15"></div>
+        </section>
+      </div>
+
+      <!-- Right Column: 7-Day Forecast & Selected Day Details -->
+      <div class="lg:col-span-4 flex flex-col gap-5">
+        <section class="glass rounded-3xl p-5 sm:p-6 shadow-xl flex-1">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <i data-lucide="calendar-days" class="w-4 h-4 text-amber-300"></i>
+              <h3 id="dailyTitle" class="text-base sm:text-lg font-semibold">พยากรณ์ 7 วัน</h3>
+            </div>
+            <span id="dailyHint" class="text-[11px] text-white/65">แตะเพื่อดูรายละเอียด</span>
+          </div>
+
+          <div id="dailyList" class="space-y-2"></div>
+
+          <!-- Selected Day Detail Box -->
+          <div id="dayDetailBox" class="mt-4 pt-4 border-t border-white/15">
+            <p id="dayDetailTitle" class="text-xs font-semibold text-sky-200 mb-2">รายละเอียดวันที่เลือก</p>
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div class="rounded-xl bg-white/10 p-2.5">
+                <p id="lblDetailRain" class="text-white/65">โอกาสฝน</p>
+                <p id="valDetailRain" class="font-semibold mt-0.5">--%</p>
+              </div>
+              <div class="rounded-xl bg-white/10 p-2.5">
+                <p id="lblDetailUv" class="text-white/65">ดัชนี UV</p>
+                <p id="valDetailUv" class="font-semibold mt-0.5">--</p>
+              </div>
+              <div class="rounded-xl bg-white/10 p-2.5">
+                <p id="lblDetailRise" class="text-white/65">พระอาทิตย์ขึ้น</p>
+                <p id="valDetailRise" class="font-semibold mt-0.5">--:--</p>
+              </div>
+              <div class="rounded-xl bg-white/10 p-2.5">
+                <p id="lblDetailSet" class="text-white/65">พระอาทิตย์ตก</p>
+                <p id="valDetailSet" class="font-semibold mt-0.5">--:--</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Weather Tips Card -->
+        <section class="glass rounded-3xl p-5 shadow-xl">
+          <div class="flex items-center gap-2 mb-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-amber-300"></i>
+            <h3 id="tipTitle" class="text-sm font-semibold">คำแนะนำวันนี้</h3>
+          </div>
+          <p id="tipText" class="text-xs sm:text-sm text-white/85 leading-relaxed">กำลังวิเคราะห์สภาพอากาศเพื่อแนะนำการแต่งกายและกิจกรรม...</p>
+        </section>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="mt-8 text-center text-xs text-white/60 flex flex-col sm:flex-row items-center justify-center gap-2">
+      <span>WeatherTH • Data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer" class="underline hover:text-white">Open-Meteo</a></span>
+      <span class="hidden sm:inline">•</span>
+      <span id="footerCoords">14.88°N, 103.49°E</span>
+    </footer>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2.5 rounded-2xl glass-strong text-xs sm:text-sm font-medium shadow-2xl opacity-0 pointer-events-none transition-all duration-300 z-50 border border-white/25"></div>
+
+  <script>
+    const PRESET_CITIES = [
+      { id: 'surin', nameTh: 'สุรินทร์', nameEn: 'Surin', countryTh: 'ประเทศไทย', countryEn: 'Thailand', lat: 14.88181, lon: 103.49364, tz: 'Asia/Bangkok' },
+      { id: 'bangkok', nameTh: 'กรุงเทพมหานคร', nameEn: 'Bangkok', countryTh: 'ประเทศไทย', countryEn: 'Thailand', lat: 13.75633, lon: 100.50177, tz: 'Asia/Bangkok' },
+      { id: 'chiangmai', nameTh: 'เชียงใหม่', nameEn: 'Chiang Mai', countryTh: 'ประเทศไทย', countryEn: 'Thailand', lat: 18.70606, lon: 98.98172, tz: 'Asia/Bangkok' },
+      { id: 'phuket', nameTh: 'ภูเก็ต', nameEn: 'Phuket', countryTh: 'ประเทศไทย', countryEn: 'Thailand', lat: 7.89059, lon: 98.39810, tz: 'Asia/Bangkok' },
+      { id: 'khonkaen', nameTh: 'ขอนแก่น', nameEn: 'Khon Kaen', countryTh: 'ประเทศไทย', countryEn: 'Thailand', lat: 16.43219, lon: 102.82362, tz: 'Asia/Bangkok' },
+      { id: 'korat', nameTh: 'นครราชสีมา', nameEn: 'Nakhon Ratchasima', countryTh: 'ประเทศไทย', countryEn: 'Thailand', lat: 14.97385, lon: 102.08365, tz: 'Asia/Bangkok' }
+    ];
+
+    const I18N = {
+      th: {
+        subtitle: 'พยากรณ์อากาศเรียลไทม์ • Open-Meteo',
+        searchPlaceholder: 'ค้นหาจังหวัดหรือเมือง (เช่น กรุงเทพ, Tokyo)',
+        geoBtn: 'ตำแหน่งของฉัน',
+        popular: 'เมืองยอดนิยม:',
+        favorites: 'รายการโปรด:',
+        live: 'สด',
+        offline: 'โหมดตัวอย่าง',
+        offlineBanner: 'ไม่สามารถเชื่อมต่อ API สภาพอากาศได้ กำลังแสดงข้อมูลตัวอย่าง',
+        retry: 'ลองใหม่',
+        updated: 'อัปเดตล่าสุด',
+        feelsLike: 'รู้สึกเหมือน',
+        hi: 'สูงสุด',
+        lo: 'ต่ำสุด',
+        humidity: 'ความชื้น',
+        wind: 'ความเร็วลม',
+        rain: 'โอกาสฝน / ปริมาณ',
+        uv: 'ดัชนี UV สูงสุด',
+        pressure: 'ความกดอากาศ',
+        sun: 'ขึ้น / ตก',
+        sunsetPrefix: 'ตก',
+        hourlyTitle: 'พยากรณ์รายชั่วโมง (24 ชม.)',
+        tabTemp: 'อุณหภูมิ',
+        tabRain: 'โอกาสฝน',
+        dailyTitle: 'พยากรณ์ 7 วัน',
+        dailyHint: 'แตะเพื่อดูรายละเอียด',
+        dayDetail: 'รายละเอียดวันที่เลือก',
+        sunrise: 'พระอาทิตย์ขึ้น',
+        sunset: 'พระอาทิตย์ตก',
+        tipTitle: 'คำแนะนำวันนี้',
+        today: 'วันนี้',
+        now: 'ตอนนี้',
+        savedFav: 'เพิ่มในรายการโปรดแล้ว',
+        removedFav: 'นำออกจากรายการโปรดแล้ว',
+        geoUnsupported: 'เบราว์เซอร์ไม่รองรับการระบุตำแหน่ง',
+        geoDenied: 'ไม่สามารถเข้าถึงตำแหน่งได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง',
+        geoLoading: 'กำลังค้นหาตำแหน่งของคุณ...',
+        myLocation: 'ตำแหน่งปัจจุบัน',
+        noResults: 'ไม่พบเมืองที่ค้นหา',
+        humidityLow: 'อากาศแห้ง',
+        humidityComfort: 'สบายตัว',
+        humidityHigh: 'ค่อนข้างชื้น',
+        uvLow: 'ต่ำ',
+        uvMod: 'ปานกลาง',
+        uvHigh: 'สูง',
+        uvVeryHigh: 'สูงมาก',
+        uvExtreme: 'อันตราย',
+        pressureLow: 'ต่ำกว่าปกติ',
+        pressureNormal: 'ปกติ',
+        pressureHigh: 'สูงกว่าปกติ'
+      },
+      en: {
+        subtitle: 'Live Weather Forecast • Open-Meteo',
+        searchPlaceholder: 'Search city or province (e.g. Bangkok, Tokyo)',
+        geoBtn: 'My Location',
+        popular: 'Popular:',
+        favorites: 'Favorites:',
+        live: 'Live',
+        offline: 'Demo',
+        offlineBanner: 'Could not reach live weather API. Showing sample forecast data.',
+        retry: 'Retry',
+        updated: 'Updated',
+        feelsLike: 'Feels like',
+        hi: 'H',
+        lo: 'L',
+        humidity: 'Humidity',
+        wind: 'Wind',
+        rain: 'Rain Chance / Vol',
+        uv: 'Max UV Index',
+        pressure: 'Pressure',
+        sun: 'Sunrise / Sunset',
+        sunsetPrefix: 'Set',
+        hourlyTitle: '24-Hour Forecast',
+        tabTemp: 'Temp',
+        tabRain: 'Rain %',
+        dailyTitle: '7-Day Forecast',
+        dailyHint: 'Tap for details',
+        dayDetail: 'Selected Day Details',
+        sunrise: 'Sunrise',
+        sunset: 'Sunset',
+        tipTitle: 'Today’s Tip',
+        today: 'Today',
+        now: 'Now',
+        savedFav: 'Added to favorites',
+        removedFav: 'Removed from favorites',
+        geoUnsupported: 'Geolocation is not supported in this browser',
+        geoDenied: 'Location permission denied or unavailable',
+        geoLoading: 'Locating your position...',
+        myLocation: 'Current Location',
+        noResults: 'No matching cities found',
+        humidityLow: 'Dry air',
+        humidityComfort: 'Comfortable',
+        humidityHigh: 'Humid',
+        uvLow: 'Low',
+        uvMod: 'Moderate',
+        uvHigh: 'High',
+        uvVeryHigh: 'Very High',
+        uvExtreme: 'Extreme',
+        pressureLow: 'Low',
+        pressureNormal: 'Normal',
+        pressureHigh: 'High'
+      }
+    };
+
+    const WMO_CODES = {
+      0: { th: 'ท้องฟ้าแจ่มใส', en: 'Clear sky', type: 'clear' },
+      1: { th: 'โปร่งเป็นส่วนใหญ่', en: 'Mainly clear', type: 'clear' },
+      2: { th: 'มีเมฆบางส่วน', en: 'Partly cloudy', type: 'partly' },
+      3: { th: 'มีเมฆมาก', en: 'Overcast', type: 'cloudy' },
+      45: { th: 'มีหมอก', en: 'Foggy', type: 'cloudy' },
+      48: { th: 'หมอกน้ำแข็ง', en: 'Rime fog', type: 'cloudy' },
+      51: { th: 'ฝนปรอยเบา', en: 'Light drizzle', type: 'rain' },
+      53: { th: 'ฝนปรอยปานกลาง', en: 'Drizzle', type: 'rain' },
+      55: { th: 'ฝนปรอยหนัก', en: 'Dense drizzle', type: 'rain' },
+      61: { th: 'ฝนตกเล็กน้อย', en: 'Slight rain', type: 'rain' },
+      63: { th: 'ฝนตกปานกลาง', en: 'Moderate rain', type: 'rain' },
+      65: { th: 'ฝนตกหนัก', en: 'Heavy rain', type: 'rain' },
+      71: { th: 'หิมะตกเล็กน้อย', en: 'Light snow', type: 'cloudy' },
+      80: { th: 'ฝนซู่เบา', en: 'Light showers', type: 'rain' },
+      81: { th: 'ฝนซู่ปานกลาง', en: 'Showers', type: 'rain' },
+      82: { th: 'ฝนซู่หนัก', en: 'Heavy showers', type: 'storm' },
+      95: { th: 'พายุฝนฟ้าคะนอง', en: 'Thunderstorm', type: 'storm' },
+      96: { th: 'พายุฝนฟ้าคะนองมีลูกเห็บ', en: 'Thunderstorm w/ hail', type: 'storm' },
+      99: { th: 'พายุฝนฟ้าคะนองรุนแรง', en: 'Severe thunderstorm', type: 'storm' }
+    };
+
+    const state = {
+      lang: 'th',
+      unit: 'C',
+      chartMode: 'temp',
+      selectedDayIndex: 0,
+      city: PRESET_CITIES[0],
+      favorites: [],
+      weatherData: null,
+      airData: null,
+      isLive: true,
+      chartInstance: null,
+      searchTimer: null,
+      toastTimer: null
+    };
+
+    function safeGetStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeSetStorage(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        // Storage unavailable inside restricted preview
+      }
+    }
+
+    function loadPrefs() {
+      const savedLang = safeGetStorage('weatherth_lang', 'th');
+      const savedUnit = safeGetStorage('weatherth_unit', 'C');
+      const savedFavs = safeGetStorage('weatherth_favs', []);
+      if (savedLang === 'th' || savedLang === 'en') state.lang = savedLang;
+      if (savedUnit === 'C' || savedUnit === 'F') state.unit = savedUnit;
+      if (Array.isArray(savedFavs)) state.favorites = savedFavs;
+    }
+
+    function t(key) {
+      return (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+    }
+
+    function formatTemp(c, includeSymbol = true) {
+      if (c === null || c === undefined || Number.isNaN(Number(c))) return '--';
+      const val = state.unit === 'F' ? (Number(c) * 9 / 5) + 32 : Number(c);
+      const rounded = Math.round(val);
+      return includeSymbol ? `${rounded}°` : rounded;
+    }
+
+    function windDirectionLabel(deg) {
+      const dirsTh = ['น.', 'ต.อ.น.', 'ต.อ.', 'ต.อ.ต.', 'ต.', 'ต.ต.ต.', 'ต.ต.', 'ต.ต.น.'];
+      const dirsEn = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+      const idx = Math.round(((deg || 0) % 360) / 45) % 8;
+      return state.lang === 'th' ? dirsTh[idx] : dirsEn[idx];
+    }
+
+    function getWmo(code) {
+      return WMO_CODES[code] || { th: 'เมฆบางส่วน', en: 'Partly cloudy', type: 'partly' };
+    }
+
+    function getWeatherSvg(code, isDay = 1, size = 96) {
+      const info = getWmo(code);
+      const s = size;
+      if (info.type === 'clear') {
+        if (isDay) {
+          return `<svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none">
+            <circle cx="32" cy="32" r="14" fill="#FCD34D"/>
+            <g stroke="#FBBF24" stroke-width="3.5" stroke-linecap="round">
+              <line x1="32" y1="6" x2="32" y2="12"/><line x1="32" y1="52" x2="32" y2="58"/>
+              <line x1="6" y1="32" x2="12" y2="32"/><line x1="52" y1="32" x2="58" y2="32"/>
+              <line x1="13.6" y1="13.6" x2="17.9" y2="17.9"/><line x1="46.1" y1="46.1" x2="50.4" y2="50.4"/>
+              <line x1="50.4" y1="13.6" x2="46.1" y2="17.9"/><line x1="17.9" y1="46.1" x2="13.6" y2="50.4"/>
+            </g>
+          </svg>`;
+        }
+        return `<svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none">
+          <path d="M40 12c-11.5 0-20.8 9.3-20.8 20.8 0 11.5 9.3 20.8 20.8 20.8 3.6 0 7-0.9 10-2.6-2.4 0.8-5 1.2-7.7 1.2-11.5 0-20.8-9.3-20.8-20.8 0-8.1 4.6-15.1 11.4-18.6C35 12.3 37.5 12 40 12z" fill="#E2E8F0"/>
+          <circle cx="46" cy="20" r="2.2" fill="#FDE68A"/>
+          <circle cx="51" cy="28" r="1.5" fill="#FDE68A"/>
+          <circle cx="38" cy="15" r="1.3" fill="#FFFFFF"/>
+        </svg>`;
+      }
+      if (info.type === 'partly') {
+        const sunOrMoon = isDay
+          ? `<circle cx="24" cy="24" r="10" fill="#FCD34D"/>`
+          : `<path d="M26 14a10 10 0 1010 14 8 8 0 01-10-14z" fill="#CBD5E1"/>`;
+        return `<svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none">
+          ${sunOrMoon}
+          <path d="M21 48h26a9 9 0 001.2-17.9A12 12 0 0025 27.5 8.5 8.5 0 0021 48z" fill="#F1F5F9"/>
+        </svg>`;
+      }
+      if (info.type === 'cloudy') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none">
+          <path d="M18 46h29a9.5 9.5 0 001.5-18.9 13 13 0 00-24.8-2.6A9 9 0 0018 46z" fill="#CBD5E1"/>
+          <path d="M15 48h26a7 7 0 001-13.9 10 10 0 00-19.1-1.9A7.5 7.5 0 0015 48z" fill="#E2E8F0" opacity="0.9"/>
+        </svg>`;
+      }
+      if (info.type === 'rain') {
+        return `<svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none">
+          <path d="M17 39h30a9 9 0 001.3-17.9 12.5 12.5 0 00-23.9-2.4A8.5 8.5 0 0017 39z" fill="#CBD5E1"/>
+          <g stroke="#38BDF8" stroke-width="3.2" stroke-linecap="round">
+            <line x1="22" y1="45" x2="19" y2="53"/>
+            <line x1="33" y1="45" x2="30" y2="55"/>
+            <line x1="44" y1="45" x2="41" y2="53"/>
+          </g>
+        </svg>`;
+      }
+      return `<svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none">
+        <path d="M17 38h30a9 9 0 001.3-17.9 12.5 12.5 0 00-23.9-2.4A8.5 8.5 0 0017 38z" fill="#94A3B8"/>
+        <path d="M35 38l-8 12h7l-2 9 10-13h-7l3-8z" fill="#FBBF24"/>
+        <line x1="20" y1="44" x2="17" y2="52" stroke="#38BDF8" stroke-width="2.8" stroke-linecap="round"/>
+      </svg>`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'pointer-events-none');
+      el.classList.add('opacity-100');
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0', 'pointer-events-none');
+      }, 2800);
+    }
+
+    function applySkyTheme(code, isDay) {
+      const body = document.body;
+      body.classList.remove('theme-clear-day', 'theme-clear-night', 'theme-cloudy', 'theme-rain', 'theme-storm');
+      const info = getWmo(code);
+      if (info.type === 'storm') body.classList.add('theme-storm');
+      else if (info.type === 'rain') body.classList.add('theme-rain');
+      else if (info.type === 'cloudy') body.classList.add('theme-cloudy');
+      else if (isDay) body.classList.add('theme-clear-day');
+      else body.classList.add('theme-clear-night');
+    }
+
+    function buildDemoData(city) {
+      const now = new Date();
+      const hourlyTimes = [];
+      const hourlyTemps = [];
+      const hourlyRain = [];
+      const hourlyCodes = [];
+      const base = city.id === 'chiangmai' ? 21 : city.id === 'phuket' ? 28 : 24;
+      for (let i = 0; i < 24; i++) {
+        const d = new Date(now.getTime() + i * 3600000);
+        hourlyTimes.push(d.toISOString().slice(0, 16));
+        const h = d.getHours();
+        const wave = Math.sin(((h - 7) / 24) * Math.PI * 2) * 5.2;
+        hourlyTemps.push(Number((base + 3 + wave).toFixed(1)));
+        const rainP = city.id === 'phuket' ? (h >= 13 && h <= 18 ? 45 : 20) : (h >= 14 && h <= 17 ? 15 : 5);
+        hourlyRain.push(rainP);
+        hourlyCodes.push(rainP >= 35 ? 80 : h >= 6 && h <= 18 ? 1 : 0);
+      }
+
+      const dailyDates = [];
+      const dailyMax = [];
+      const dailyMin = [];
+      const dailyCodes = [];
+      const dailyRain = [];
+      const dailyUv = [];
+      const dailyRise = [];
+      const dailySet = [];
+      for (let dIdx = 0; dIdx < 7; dIdx++) {
+        const d = new Date(now.getTime() + dIdx * 86400000);
+        dailyDates.push(d.toISOString().slice(0, 10));
+        dailyMax.push(Number((base + 7 + (dIdx % 3) * 0.8).toFixed(1)));
+        dailyMin.push(Number((base - 4 + (dIdx % 2) * 0.9).toFixed(1)));
+        dailyCodes.push(city.id === 'phuket' && dIdx % 2 === 1 ? 80 : dIdx === 3 ? 2 : 1);
+        dailyRain.push(city.id === 'phuket' ? 35 + (dIdx % 3) * 15 : 10 + (dIdx % 2) * 5);
+        dailyUv.push(Number((7.2 + (dIdx % 3) * 0.6).toFixed(1)));
+        dailyRise.push(`${d.toISOString().slice(0, 10)}T06:28`);
+        dailySet.push(`${d.toISOString().slice(0, 10)}T17:46`);
+      }
+
+      const curHour = now.getHours();
+      return {
+        current: {
+          time: now.toISOString().slice(0, 16),
+          temperature_2m: hourlyTemps[0],
+          apparent_temperature: Number((hourlyTemps[0] + 0.8).toFixed(1)),
+          relative_humidity_2m: city.id === 'phuket' ? 78 : 66,
+          is_day: curHour >= 6 && curHour < 18 ? 1 : 0,
+          precipitation: 0,
+          weather_code: curHour >= 6 && curHour < 18 ? 1 : 0,
+          surface_pressure: 1014,
+          wind_speed_10m: 9.4,
+          wind_direction_10m: 45
+        },
+        hourly: {
+          time: hourlyTimes,
+          temperature_2m: hourlyTemps,
+          precipitation_probability: hourlyRain,
+          weather_code: hourlyCodes
+        },
+        daily: {
+          time: dailyDates,
+          weather_code: dailyCodes,
+          temperature_2m_max: dailyMax,
+          temperature_2m_min: dailyMin,
+          precipitation_probability_max: dailyRain,
+          uv_index_max: dailyUv,
+          sunrise: dailyRise,
+          sunset: dailySet
+        }
+      };
+    }
+
+    async function fetchWithTimeout(url, ms = 7000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ms);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function loadWeather(city, showRefreshToast = false) {
+      state.city = city;
+      state.selectedDayIndex = 0;
+      setRefreshing(true);
+
+      const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,surface_pressure,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,precipitation_probability,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max,precipitation_probability_max&timezone=auto`;
+      const airUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lon}&current=pm2_5,european_aqi`;
+
+      try {
+        const [forecastRes, airRes] = await Promise.allSettled([
+          fetchWithTimeout(forecastUrl, 7500),
+          fetchWithTimeout(airUrl, 5000)
+        ]);
+
+        if (forecastRes.status === 'fulfilled' && forecastRes.value && forecastRes.value.current) {
+          state.weatherData = forecastRes.value;
+          state.isLive = true;
+          state.airData = airRes.status === 'fulfilled' && airRes.value?.current ? airRes.value.current : null;
+          if (showRefreshToast) {
+            showToast(state.lang === 'th' ? 'อัปเดตข้อมูลล่าสุดแล้ว' : 'Weather data updated');
+          }
+        } else {
+          throw new Error('Forecast unavailable');
+        }
+      } catch (e) {
+        state.weatherData = buildDemoData(city);
+        state.airData = null;
+        state.isLive = false;
+      } finally {
+        setRefreshing(false);
+        renderAll();
+      }
+    }
+
+    function setRefreshing(loading) {
+      const icons = [document.querySelector('#refreshBtn i'), document.querySelector('#refreshBtnMobile i')];
+      icons.forEach(ic => {
+        if (!ic) return;
+        if (loading) ic.classList.add('animate-spin');
+        else ic.classList.remove('animate-spin');
+      });
+    }
+
+    function getCityDisplayName(city) {
+      if (state.lang === 'th') return city.nameTh || city.nameEn || city.name || '';
+      return city.nameEn || city.nameTh || city.name || '';
+    }
+
+    function getCountryDisplayName(city) {
+      if (state.lang === 'th') return city.countryTh || city.countryEn || city.country || '';
+      return city.countryEn || city.countryTh || city.country || '';
+    }
+
+    function isFavorite(city) {
+      return state.favorites.some(f => Math.abs(f.lat - city.lat) < 0.02 && Math.abs(f.lon - city.lon) < 0.02);
+    }
+
+    function toggleFavorite() {
+      const city = state.city;
+      const idx = state.favorites.findIndex(f => Math.abs(f.lat - city.lat) < 0.02 && Math.abs(f.lon - city.lon) < 0.02);
+      if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+        showToast(t('removedFav'));
+      } else {
+        state.favorites.unshift({
+          id: city.id || `${city.lat.toFixed(2)}_${city.lon.toFixed(2)}`,
+          nameTh: city.nameTh || city.name || city.nameEn,
+          nameEn: city.nameEn || city.name || city.nameTh,
+          countryTh: city.countryTh || city.country || '',
+          countryEn: city.countryEn || city.country || '',
+          lat: city.lat,
+          lon: city.lon,
+          tz: city.tz || 'auto'
+        });
+        if (state.favorites.length > 8) state.favorites.pop();
+        showToast(t('savedFav'));
+      }
+      safeSetStorage('weatherth_favs', state.favorites);
+      renderFavoriteChips();
+      renderFavStar();
+    }
+
+    function renderFavStar() {
+      const icon = document.getElementById('favIcon');
+      if (!icon) return;
+      if (isFavorite(state.city)) {
+        icon.classList.add('fill-amber-300', 'text-amber-300');
+        icon.classList.remove('text-white/70');
+      } else {
+        icon.classList.remove('fill-amber-300', 'text-amber-300');
+        icon.classList.add('text-white/70');
+      }
+    }
+
+    function renderPresetChips() {
+      const container = document.getElementById('presetChips');
+      container.innerHTML = PRESET_CITIES.map(c => {
+        const active = Math.abs(c.lat - state.city.lat) < 0.02 && Math.abs(c.lon - state.city.lon) < 0.02;
+        return `<button type="button" data-city-id="${c.id}" class="px-3 py-1.5 rounded-full text-xs font-medium transition whitespace-nowrap cursor-pointer ${
+          active
+            ? 'bg-white text-slate-900 shadow-md'
+            : 'glass text-white/85 hover:bg-white/20'
+        }">${getCityDisplayName(c)}</button>`;
+      }).join('');
+      container.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const found = PRESET_CITIES.find(x => x.id === btn.dataset.cityId);
+          if (found) loadWeather(found);
+        });
+      });
+    }
+
+    function renderFavoriteChips() {
+      const row = document.getElementById('favoritesRow');
+      const container = document.getElementById('favoriteChips');
+      if (!state.favorites.length) {
+        row.classList.add('hidden');
+        row.classList.remove('flex');
+        return;
+      }
+      row.classList.remove('hidden');
+      row.classList.add('flex');
+      container.innerHTML = state.favorites.map((c, idx) => `
+        <div class="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1 rounded-full glass text-xs font-medium whitespace-nowrap">
+          <button type="button" data-fav-idx="${idx}" class="hover:text-sky-200 transition cursor-pointer">${getCityDisplayName(c)}</button>
+          <button type="button" data-fav-remove="${idx}" class="p-0.5 rounded-full hover:bg-white/20 text-white/70 hover:text-white cursor-pointer" aria-label="Remove">×</button>
+        </div>
+      `).join('');
+      container.querySelectorAll('[data-fav-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const c = state.favorites[Number(btn.dataset.favIdx)];
+          if (c) loadWeather(c);
+        });
+      });
+      container.querySelectorAll('[data-fav-remove]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.favRemove);
+          state.favorites.splice(idx, 1);
+          safeSetStorage('weatherth_favs', state.favorites);
+          renderFavoriteChips();
+          renderFavStar();
+          showToast(t('removedFav'));
+        });
+      });
+    }
+
+    function formatTimeShort(iso) {
+      if (!iso || typeof iso !== 'string') return '--:--';
+      const parts = iso.split('T');
+      return parts.length > 1 ? parts[1].slice(0, 5) : '--:--';
+    }
+
+    function formatDayLabel(dateStr, idx) {
+      if (idx === 0) return t('today');
+      const d = new Date(`${dateStr}T00:00:00`);
+      if (Number.isNaN(d.getTime())) return dateStr;
+      return d.toLocaleDateString(state.lang === 'th' ? 'th-TH' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    function getUvLabel(uv) {
+      if (uv < 3) return t('uvLow');
+      if (uv < 6) return t('uvMod');
+      if (uv < 8) return t('uvHigh');
+      if (uv < 11) return t('uvVeryHigh');
+      return t('uvExtreme');
+    }
+
+    function getWeatherTip(cur, rainMax, uvMax) {
+      const codeInfo = getWmo(cur.weather_code);
+      if (codeInfo.type === 'storm') {
+        return state.lang === 'th'
+          ? 'มีโอกาสเกิดพายุฝนฟ้าคะนอง หลีกเลี่ยงพื้นที่โล่งแจ้งและเตรียมร่มหรือเสื้อกันฝนหากต้องออกจากบ้าน'
+          : 'Thunderstorms are possible. Avoid open areas and carry rain gear if heading out.';
+      }
+      if (codeInfo.type === 'rain' || rainMax >= 55) {
+        return state.lang === 'th'
+          ? `วันนี้มีโอกาสฝนสูง (${rainMax}%) พกร่มติดตัวและเผื่อเวลาเดินทางในช่วงบ่ายถึงเย็น`
+          : `High chance of rain (${rainMax}%). Bring an umbrella and allow extra travel time.`;
+      }
+      if (cur.temperature_2m >= 33 || uvMax >= 8) {
+        return state.lang === 'th'
+          ? 'แดดแรงและอากาศร้อน แนะนำทาครีมกันแดด สวมแว่นกันแดด และดื่มน้ำบ่อยๆ'
+          : 'Strong sun and warm weather ahead. Use sunscreen, sunglasses, and stay hydrated.';
+      }
+      if (cur.temperature_2m <= 21) {
+        return state.lang === 'th'
+          ? 'อากาศเย็นสบาย เหมาะสำหรับกิจกรรมกลางแจ้ง ช่วงค่ำอาจพกเสื้อคลุมบางๆ ติดตัวไว้'
+          : 'Cool and comfortable weather—great for outdoor plans. Bring a light layer for the evening.';
+      }
+      return state.lang === 'th'
+        ? 'สภาพอากาศโปร่งสบาย เหมาะแก่การทำกิจกรรมกลางแจ้งหรือเดินทางท่องเที่ยวตลอดทั้งวัน'
+        : 'Pleasant conditions overall—ideal for outdoor activities or commuting today.';
+    }
+
+    function updateStaticLabels() {
+      document.documentElement.lang = state.lang;
+      document.getElementById('appSubtitle').textContent = t('subtitle');
+      document.getElementById('searchInput').placeholder = t('searchPlaceholder');
+      document.getElementById('geoBtnLabel').textContent = t('geoBtn');
+      document.getElementById('popularLabel').textContent = t('popular');
+      document.querySelector('#favLabel span').textContent = t('favorites');
+      document.getElementById('statusBannerText').textContent = t('offlineBanner');
+      document.getElementById('retryLiveBtn').textContent = t('retry');
+      document.getElementById('lblHumidity').textContent = t('humidity');
+      document.getElementById('lblWind').textContent = t('wind');
+      document.getElementById('lblRain').textContent = t('rain');
+      document.getElementById('lblUv').textContent = t('uv');
+      document.getElementById('lblPressure').textContent = t('pressure');
+      document.getElementById('lblSun').textContent = t('sun');
+      document.getElementById('hourlyTitle').textContent = t('hourlyTitle');
+      document.getElementById('tabTemp').textContent = t('tabTemp');
+      document.getElementById('tabRain').textContent = t('tabRain');
+      document.getElementById('dailyTitle').textContent = t('dailyTitle');
+      document.getElementById('dailyHint').textContent = t('dailyHint');
+      document.getElementById('dayDetailTitle').textContent = t('dayDetail');
+      document.getElementById('lblDetailRain').textContent = t('tabRain');
+      document.getElementById('lblDetailUv').textContent = t('uv');
+      document.getElementById('lblDetailRise').textContent = t('sunrise');
+      document.getElementById('lblDetailSet').textContent = t('sunset');
+      document.getElementById('tipTitle').textContent = t('tipTitle');
+
+      const langText = state.lang.toUpperCase();
+      document.getElementById('langToggle').textContent = langText;
+      document.getElementById('langToggleMobile').textContent = langText;
+      const unitText = `°${state.unit}`;
+      document.getElementById('unitToggle').textContent = unitText;
+      document.getElementById('unitToggleMobile').textContent = unitText;
+    }
+
+    function renderAll() {
+      updateStaticLabels();
+      renderPresetChips();
+      renderFavoriteChips();
+      renderFavStar();
+
+      if (!state.weatherData) return;
+      const data = state.weatherData;
+      const cur = data.current;
+      const daily = data.daily;
+      const wmo = getWmo(cur.weather_code);
+
+      applySkyTheme(cur.weather_code, cur.is_day);
+
+      // Status banner
+      const banner = document.getElementById('statusBanner');
+      const badge = document.getElementById('dataBadge');
+      if (state.isLive) {
+        banner.classList.add('hidden');
+        badge.textContent = t('live');
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-400/20 text-emerald-200 border border-emerald-300/30';
+      } else {
+        banner.classList.remove('hidden');
+        badge.textContent = t('offline');
+        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/30';
+      }
+
+      // Hero
+      document.getElementById('cityName').textContent = getCityDisplayName(state.city);
+      const updatedTime = formatTimeShort(cur.time);
+      const country = getCountryDisplayName(state.city);
+      document.getElementById('cityMeta').textContent = `${country ? country + ' • ' : ''}${t('updated')} ${updatedTime}`;
+      document.getElementById('currentTemp').textContent = formatTemp(cur.temperature_2m);
+      document.getElementById('currentDesc').textContent = state.lang === 'th' ? wmo.th : wmo.en;
+      document.getElementById('feelsLike').textContent = `${t('feelsLike')} ${formatTemp(cur.apparent_temperature)}`;
+      document.getElementById('heroIcon').innerHTML = getWeatherSvg(cur.weather_code, cur.is_day, 100);
+      document.getElementById('todayHiLo').textContent = `${t('hi')} ${formatTemp(daily.temperature_2m_max[0])} / ${t('lo')} ${formatTemp(daily.temperature_2m_min[0])}`;
+
+      // AQI Badge
+      const aqiBadge = document.getElementById('aqiBadge');
+      if (state.airData && state.airData.pm2_5 !== undefined && state.airData.pm2_5 !== null) {
+        const pm = Number(state.airData.pm2_5).toFixed(1);
+        aqiBadge.textContent = `PM2.5 ${pm} µg/m³`;
+        aqiBadge.classList.remove('hidden');
+        if (state.airData.pm2_5 <= 15) {
+          aqiBadge.className = 'px-3 py-1.5 rounded-xl bg-emerald-400/20 border border-emerald-300/30 text-emerald-100 text-xs font-medium';
+        } else if (state.airData.pm2_5 <= 35) {
+          aqiBadge.className = 'px-3 py-1.5 rounded-xl bg-amber-400/20 border border-amber-300/30 text-amber-100 text-xs font-medium';
+        } else {
+          aqiBadge.className = 'px-3 py-1.5 rounded-xl bg-rose-500/25 border border-rose-300/40 text-rose-100 text-xs font-medium';
+        }
+      } else {
+        aqiBadge.classList.add('hidden');
+      }
+
+      // Metrics
+      const hum = Math.round(cur.relative_humidity_2m ?? 0);
+      document.getElementById('valHumidity').textContent = `${hum}%`;
+      document.getElementById('subHumidity').textContent = hum < 40 ? t('humidityLow') : hum <= 70 ? t('humidityComfort') : t('humidityHigh');
+
+      const wind = Number(cur.wind_speed_10m ?? 0).toFixed(1);
+      document.getElementById('valWind').textContent = `${wind} km/h`;
+      document.getElementById('subWind').textContent = windDirectionLabel(cur.wind_direction_10m);
+
+      const rainProbToday = daily.precipitation_probability_max?.[0] ?? 0;
+      const precipNow = Number(cur.precipitation ?? 0).toFixed(1);
+      document.getElementById('valRain').textContent = `${rainProbToday}%`;
+      document.getElementById('subRain').textContent = `${precipNow} mm`;
+
+      const uvMax = Number(daily.uv_index_max?.[0] ?? 0);
+      document.getElementById('valUv').textContent = uvMax.toFixed(1);
+      document.getElementById('subUv').textContent = getUvLabel(uvMax);
+
+      const press = Math.round(cur.surface_pressure ?? 1013);
+      document.getElementById('valPressure').textContent = `${press}`;
+      document.getElementById('subPressure').textContent = `hPa • ${press < 1005 ? t('pressureLow') : press <= 1020 ? t('pressureNormal') : t('pressureHigh')}`;
+
+      document.getElementById('valSunrise').textContent = formatTimeShort(daily.sunrise?.[0]);
+      document.getElementById('valSunset').textContent = `${t('sunsetPrefix')} ${formatTimeShort(daily.sunset?.[0])}`;
+
+      // Footer coords
+      const latStr = `${Math.abs(state.city.lat).toFixed(2)}°${state.city.lat >= 0 ? 'N' : 'S'}`;
+      const lonStr = `${Math.abs(state.city.lon).toFixed(2)}°${state.city.lon >= 0 ? 'E' : 'W'}`;
+      document.getElementById('footerCoords').textContent = `${latStr}, ${lonStr}`;
+
+      // Tip
+      document.getElementById('tipText').textContent = getWeatherTip(cur, rainProbToday, uvMax);
+
+      renderHourlySection();
+      renderDailySection();
+    }
+
+    function getNext24Hours() {
+      const hourly = state.weatherData.hourly;
+      const curTime = state.weatherData.current.time;
+      let startIdx = hourly.time.findIndex(ts => ts >= curTime.slice(0, 13));
+      if (startIdx < 0) startIdx = 0;
+      const sliceEnd = Math.min(startIdx + 24, hourly.time.length);
+      const items = [];
+      for (let i = startIdx; i < sliceEnd; i++) {
+        const ts = hourly.time[i];
+        const hourNum = Number(ts.split('T')[1]?.slice(0, 2) ?? 0);
+        items.push({
+          label: i === startIdx ? t('now') : `${String(hourNum).padStart(2, '0')}:00`,
+          tempC: hourly.temperature_2m[i],
+          rainProb: hourly.precipitation_probability?.[i] ?? 0,
+          code: hourly.weather_code?.[i] ?? 1,
+          isDay: hourNum >= 6 && hourNum < 18 ? 1 : 0
+        });
+      }
+      return items;
+    }
+
+    function renderHourlySection() {
+      const items = getNext24Hours();
+      const tabTemp = document.getElementById('tabTemp');
+      const tabRain = document.getElementById('tabRain');
+      if (state.chartMode === 'temp') {
+        tabTemp.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 transition cursor-pointer';
+        tabRain.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-white/80 hover:text-white transition cursor-pointer';
+      } else {
+        tabRain.className = 'px-3 py-1 rounded-lg text-xs font-semibold bg-white text-slate-900 transition cursor-pointer';
+        tabTemp.className = 'px-3 py-1 rounded-lg text-xs font-semibold text-white/80 hover:text-white transition cursor-pointer';
+      }
+
+      const canvas = document.getElementById('hourlyChart');
+      const ctx = canvas.getContext('2d');
+      if (state.chartInstance) state.chartInstance.destroy();
+
+      const labels = items.map(x => x.label);
+      const isTemp = state.chartMode === 'temp';
+      const values = isTemp ? items.map(x => formatTemp(x.tempC, false)) : items.map(x => x.rainProb);
+
+      const gradient = ctx.createLinearGradient(0, 0, 0, 240);
+      if (isTemp) {
+        gradient.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+        gradient.addColorStop(1, 'rgba(253, 224, 71, 0.02)');
+      } else {
+        gradient.addColorStop(0, 'rgba(56, 189, 248, 0.85)');
+        gradient.addColorStop(1, 'rgba(56, 189, 248, 0.25)');
+      }
+
+      state.chartInstance = new Chart(ctx, {
+        type: isTemp ? 'line' : 'bar',
+        data: {
+          labels,
+          datasets: [{
+            data: values,
+            borderColor: isTemp ? '#FDE047' : '#38BDF8',
+            backgroundColor: gradient,
+            borderWidth: isTemp ? 3 : 0,
+            borderRadius: isTemp ? 0 : 8,
+            fill: isTemp,
+            tension: 0.4,
+            pointRadius: isTemp ? 3 : 0,
+            pointHoverRadius: 6,
+            pointBackgroundColor: '#FFFFFF'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: 'rgba(15, 23, 42, 0.9)',
+              titleColor: '#FFFFFF',
+              bodyColor: '#E2E8F0',
+              padding: 10,
+              cornerRadius: 10,
+              callbacks: {
+                label: (context) => isTemp ? `${context.parsed.y}°${state.unit}` : `${context.parsed.y}%`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: { color: 'rgba(255,255,255,0.75)', maxTicksLimit: 8, font: { size: 11 } }
+            },
+            y: {
+              beginAtZero: !isTemp,
+              max: isTemp ? undefined : 100,
+              grid: { color: 'rgba(255,255,255,0.1)' },
+              ticks: {
+                color: 'rgba(255,255,255,0.75)',
+                font: { size: 11 },
+                callback: (v) => isTemp ? `${v}°` : `${v}%`
+              }
+            }
+          }
+        }
+      });
+
+      // Horizontal strip
+      const strip = document.getElementById('hourlyStrip');
+      strip.innerHTML = items.slice(0, 14).map((x, idx) => `
+        <div class="shrink-0 w-[68px] py-2.5 px-2 rounded-2xl text-center ${idx === 0 ? 'bg-white/20 border border-white/25' : 'bg-white/5'}">
+          <p class="text-[11px] text-white/80 font-medium">${x.label}</p>
+          <div class="flex justify-center my-1">${getWeatherSvg(x.code, x.isDay, 28)}</div>
+          <p class="text-xs font-bold">${formatTemp(x.tempC)}</p>
+          <p class="text-[10px] text-sky-200 mt-0.5">${x.rainProb}%</p>
+        </div>
+      `).join('');
+    }
+
+    function renderDailySection() {
+      const daily = state.weatherData.daily;
+      const allMins = daily.temperature_2m_min;
+      const allMaxs = daily.temperature_2m_max;
+      const globalMin = Math.min(...allMins);
+      const globalMax = Math.max(...allMaxs);
+      const span = Math.max(globalMax - globalMin, 1);
+
+      const list = document.getElementById('dailyList');
+      list.innerHTML = daily.time.map((dateStr, idx) => {
+        const minC = daily.temperature_2m_min[idx];
+        const maxC = daily.temperature_2m_max[idx];
+        const rainP = daily.precipitation_probability_max?.[idx] ?? 0;
+        const leftPct = ((minC - globalMin) / span) * 100;
+        const widthPct = Math.max(((maxC - minC) / span) * 100, 10);
+        const active = idx === state.selectedDayIndex;
+        return `
+          <button type="button" data-day-idx="${idx}" class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-2xl transition cursor-pointer text-left ${
+            active ? 'bg-white/20 border border-white/25 shadow-sm' : 'hover:bg-white/10 border border-transparent'
+          }">
+            <span class="w-20 text-xs font-semibold truncate">${formatDayLabel(dateStr, idx)}</span>
+            <div class="flex items-center gap-1 w-14 shrink-0">
+              ${getWeatherSvg(daily.weather_code[idx], 1, 26)}
+              <span class="text-[11px] text-sky-200 font-medium">${rainP}%</span>
+            </div>
+            <div class="flex items-center gap-2 flex-1 min-w-0">
+              <span class="text-xs text-white/75 w-7 text-right">${formatTemp(minC)}</span>
+              <div class="flex-1 h-1.5 rounded-full bg-white/15 relative overflow-hidden">
+                <div class="absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-sky-300 via-amber-300 to-orange-400" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%"></div>
+              </div>
+              <span class="text-xs font-bold w-7">${formatTemp(maxC)}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      list.querySelectorAll('[data-day-idx]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedDayIndex = Number(btn.dataset.dayIdx);
+          renderDailySection();
+        });
+      });
+
+      // Selected day detail box
+      const idx = state.selectedDayIndex;
+      const dateStr = daily.time[idx];
+      document.getElementById('dayDetailTitle').textContent = `${t('dayDetail')}: ${formatDayLabel(dateStr, idx)}`;
+      document.getElementById('valDetailRain').textContent = `${daily.precipitation_probability_max?.[idx] ?? 0}%`;
+      const uv = Number(daily.uv_index_max?.[idx] ?? 0);
+      document.getElementById('valDetailUv').textContent = `${uv.toFixed(1)} (${getUvLabel(uv)})`;
+      document.getElementById('valDetailRise').textContent = formatTimeShort(daily.sunrise?.[idx]);
+      document.getElementById('valDetailSet').textContent = formatTimeShort(daily.sunset?.[idx]);
+    }
+
+    async function searchCities(query) {
+      const box = document.getElementById('searchResults');
+      if (!query || query.trim().length < 2) {
+        box.classList.add('hidden');
+        return;
+      }
+      const q = query.trim();
+      try {
+        const langParam = state.lang === 'th' ? 'th' : 'en';
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=${langParam}&format=json`;
+        const res = await fetchWithTimeout(url, 5000);
+        const results = res.results || [];
+        if (!results.length) {
+          box.innerHTML = `<div class="px-4 py-3 text-xs text-white/70">${t('noResults')}</div>`;
+          box.classList.remove('hidden');
+          return;
+        }
+        box.innerHTML = results.map((r, i) => `
+          <button type="button" data-res-idx="${i}" class="w-full px-4 py-2.5 text-left hover:bg-white/15 transition flex items-center justify-between gap-2 border-b border-white/10 last:border-none cursor-pointer">
+            <div>
+              <p class="text-sm font-semibold">${r.name}</p>
+              <p class="text-[11px] text-white/70">${[r.admin1, r.country].filter(Boolean).join(', ')}</p>
+            </div>
+            <span class="text-[10px] text-white/50">${Number(r.latitude).toFixed(2)}, ${Number(r.longitude).toFixed(2)}</span>
+          </button>
+        `).join('');
+        box.classList.remove('hidden');
+
+        box.querySelectorAll('[data-res-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const r = results[Number(btn.dataset.resIdx)];
+            const city = {
+              id: `geo_${r.id || `${r.latitude}_${r.longitude}`}`,
+              nameTh: r.name,
+              nameEn: r.name,
+              countryTh: r.country || '',
+              countryEn: r.country || '',
+              lat: r.latitude,
+              lon: r.longitude,
+              tz: r.timezone || 'auto'
+            };
+            box.classList.add('hidden');
+            document.getElementById('searchInput').value = '';
+            document.getElementById('clearSearchBtn').classList.add('hidden');
+            loadWeather(city);
+          });
+        });
+      } catch (e) {
+        // Fallback filter preset cities if offline
+        const localMatches = PRESET_CITIES.filter(c =>
+          c.nameTh.toLowerCase().includes(q.toLowerCase()) ||
+          c.nameEn.toLowerCase().includes(q.toLowerCase())
+        );
+        if (!localMatches.length) {
+          box.innerHTML = `<div class="px-4 py-3 text-xs text-white/70">${t('noResults')}</div>`;
+        } else {
+          box.innerHTML = localMatches.map((c, i) => `
+            <button type="button" data-local-idx="${i}" class="w-full px-4 py-2.5 text-left hover:bg-white/15 transition cursor-pointer border-b border-white/10 last:border-none">
+              <p class="text-sm font-semibold">${getCityDisplayName(c)}</p>
+              <p class="text-[11px] text-white/70">${getCountryDisplayName(c)}</p>
+            </button>
+          `).join('');
+          box.querySelectorAll('[data-local-idx]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              box.classList.add('hidden');
+              document.getElementById('searchInput').value = '';
+              document.getElementById('clearSearchBtn').classList.add('hidden');
+              loadWeather(localMatches[Number(btn.dataset.localIdx)]);
+            });
+          });
+        }
+        box.classList.remove('hidden');
+      }
+    }
+
+    function handleGeolocation() {
+      if (!navigator.geolocation) {
+        showToast(t('geoUnsupported'));
+        return;
+      }
+      showToast(t('geoLoading'));
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const city = {
+            id: 'geo_me',
+            nameTh: t('myLocation'),
+            nameEn: t('myLocation'),
+            countryTh: '',
+            countryEn: '',
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            tz: 'auto'
+          };
+          loadWeather(city);
+        },
+        () => {
+          showToast(t('geoDenied'));
+        },
+        { timeout: 8000 }
+      );
+    }
+
+    function toggleLang() {
+      state.lang = state.lang === 'th' ? 'en' : 'th';
+      safeSetStorage('weatherth_lang', state.lang);
+      renderAll();
+    }
+
+    function toggleUnit() {
+      state.unit = state.unit === 'C' ? 'F' : 'C';
+      safeSetStorage('weatherth_unit', state.unit);
+      renderAll();
+    }
+
+    function initEvents() {
+      document.getElementById('langToggle').addEventListener('click', toggleLang);
+      document.getElementById('langToggleMobile').addEventListener('click', toggleLang);
+      document.getElementById('unitToggle').addEventListener('click', toggleUnit);
+      document.getElementById('unitToggleMobile').addEventListener('click', toggleUnit);
+      document.getElementById('refreshBtn').addEventListener('click', () => loadWeather(state.city, true));
+      document.getElementById('refreshBtnMobile').addEventListener('click', () => loadWeather(state.city, true));
+      document.getElementById('retryLiveBtn').addEventListener('click', () => loadWeather(state.city, true));
+      document.getElementById('favToggleBtn').addEventListener('click', toggleFavorite);
+      document.getElementById('geoBtn').addEventListener('click', handleGeolocation);
+
+      document.getElementById('tabTemp').addEventListener('click', () => {
+        state.chartMode = 'temp';
+        renderHourlySection();
+      });
+      document.getElementById('tabRain').addEventListener('click', () => {
+        state.chartMode = 'rain';
+        renderHourlySection();
+      });
+
+      const searchInput = document.getElementById('searchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      const resultsBox = document.getElementById('searchResults');
+
+      searchInput.addEventListener('input', () => {
+        const val = searchInput.value;
+        clearBtn.classList.toggle('hidden', !val);
+        clearTimeout(state.searchTimer);
+        state.searchTimer = setTimeout(() => searchCities(val), 320);
+      });
+
+      clearBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        clearBtn.classList.add('hidden');
+        resultsBox.classList.add('hidden');
+        searchInput.focus();
+      });
+
+      document.getElementById('searchForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const firstBtn = resultsBox.querySelector('button');
+        if (firstBtn) firstBtn.click();
+        else searchCities(searchInput.value);
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#searchForm') && !e.target.closest('#searchResults')) {
+          resultsBox.classList.add('hidden');
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') resultsBox.classList.add('hidden');
+      });
+    }
+
+    function init() {
+      loadPrefs();
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+      initEvents();
+      loadWeather(PRESET_CITIES[0]);
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
